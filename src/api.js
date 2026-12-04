@@ -8,15 +8,21 @@ async function request(method, url, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 
-  const data = await res.json().catch(() => null);
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
 
   if (!res.ok) {
-    const error = new Error(data?.error?.message ?? 'خطای ناشناخته؛ دوباره تلاش کنید');
+    const error = new Error(data?.error?.message ?? `خطای سرور (${res.status})؛ دوباره تلاش کنید`);
     error.status = res.status;
     error.code = data?.error?.code;
     error.details = data?.error?.details;
     throw error;
   }
+
+  if (res.status !== 204 && data === null) {
+    throw new Error('پاسخ معتبر JSON از سرور دریافت نشد؛ تنظیمات /api/* روی Render را بررسی کنید');
+  }
+
   return data;
 }
 
