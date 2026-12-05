@@ -1,6 +1,11 @@
 <script setup>
 import { ref, watch, onMounted } from 'vue';
 import { api } from '../api.js';
+import {
+  searchFallbackStates,
+  searchFallbackCitiesByState,
+  searchFallbackCitiesByQuery,
+} from '../utils/iranLocationsFallback.js';
 
 const props = defineProps({
   province: { type: String, default: '' },
@@ -25,10 +30,10 @@ async function loadStates() {
   locError.value = '';
   try {
     states.value = (await api.get('/api/locations/states')).items;
-    syncSelectedState();
-  } catch (err) {
-    locError.value = err.message;
+  } catch {
+    states.value = searchFallbackStates();
   } finally {
+    syncSelectedState();
     loadingStates.value = false;
   }
 }
@@ -49,8 +54,8 @@ async function loadCitiesForState(stateId) {
   locError.value = '';
   try {
     provinceCities.value = (await api.get(`/api/locations/cities?state_id=${encodeURIComponent(stateId)}`)).items;
-  } catch (err) {
-    locError.value = err.message;
+  } catch {
+    provinceCities.value = searchFallbackCitiesByState(stateId);
   } finally {
     loadingCities.value = false;
   }
@@ -78,8 +83,8 @@ async function searchCity() {
   locError.value = '';
   try {
     searchResults.value = (await api.get(`/api/locations/cities?city=${encodeURIComponent(q)}`)).items.slice(0, 30);
-  } catch (err) {
-    locError.value = err.message;
+  } catch {
+    searchResults.value = searchFallbackCitiesByQuery(q);
   } finally {
     searching.value = false;
   }

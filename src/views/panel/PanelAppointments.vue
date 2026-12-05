@@ -17,8 +17,10 @@ import {
   PAYMENT_TEXT,
   SOURCE_TEXT,
 } from '../../utils/format.js';
+import { snapToFiveMinutes } from '../../utils/jalali.js';
 import Msg from '../../components/Msg.vue';
 import Pager from '../../components/Pager.vue';
+import PersianDateTimePicker from '../../components/PersianDateTimePicker.vue';
 
 const route = useRoute();
 const shopId = computed(() => route.params.shopId);
@@ -150,13 +152,15 @@ async function submitWalkIn() {
 
 function startEdit(a) {
   editingId.value = a.id;
-  editStart.value = localInputValue(new Date(a.start));
+  editStart.value = localInputValue(snapToFiveMinutes(a.start) || new Date(a.start));
 }
 
 async function saveEdit(a) {
   if (!editStart.value) return;
+  const snapped = snapToFiveMinutes(editStart.value);
+  if (!snapped) return;
   const ok = await run(
-    () => api.patch(`/api/appointments/${a.id}`, { start: new Date(editStart.value).toISOString() }),
+    () => api.patch(`/api/appointments/${a.id}`, { start: snapped.toISOString() }),
     'زمان نوبت جابه‌جا شد',
   );
   if (ok) {
@@ -202,8 +206,7 @@ async function saveEdit(a) {
     <button class="btn-sm" @click="day = shiftDay(day, -1)">→ روز قبل</button>
     <div class="day-center">
       <span class="day-label">{{ dayTitle(day) }}</span>
-      <input v-model="day" type="date" class="inline ltr" aria-label="انتخاب تاریخ" />
-      <button v-if="day !== todayKey" class="ghost btn-sm" @click="day = todayKey">امروز</button>
+      <button v-if="day !== todayKey" class="ghost btn-sm" @click="day = todayKey">بازگشت به امروز</button>
     </div>
     <button class="btn-sm" @click="day = shiftDay(day, 1)">روز بعد ←</button>
   </div>
@@ -300,8 +303,8 @@ async function saveEdit(a) {
         </div>
 
         <form v-if="editingId === a.id" class="inline-editor" @submit.prevent="saveEdit(a)">
-          <div class="row">
-            <input v-model="editStart" type="datetime-local" step="300" class="ltr" style="max-width: 240px" />
+          <PersianDateTimePicker v-model="editStart" :disable-past="false" label="جابه‌جایی زمان نوبت (مضرب ۵ دقیقه)" />
+          <div class="row" style="margin-top: 14px">
             <button class="primary btn-sm" :disabled="busy">ذخیره</button>
             <button type="button" class="ghost btn-sm" @click="editingId = null">انصراف</button>
           </div>

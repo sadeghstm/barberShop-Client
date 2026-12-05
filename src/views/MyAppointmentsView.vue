@@ -3,7 +3,9 @@ import { ref, computed, onMounted } from 'vue';
 import { api } from '../api.js';
 import { useAction } from '../composables/useAction.js';
 import { money, dateLong, localInputValue, STATUS_TEXT, PAYMENT_TEXT } from '../utils/format.js';
+import { snapToFiveMinutes } from '../utils/jalali.js';
 import Msg from '../components/Msg.vue';
+import PersianDateTimePicker from '../components/PersianDateTimePicker.vue';
 
 const items = ref([]);
 const loading = ref(true);
@@ -11,7 +13,6 @@ const { error, notice, busy, run } = useAction();
 
 const editingId = ref(null);
 const editStart = ref('');
-const minStart = localInputValue(new Date());
 
 const load = async () => {
   items.value = (await api.get('/api/appointments')).items;
@@ -41,13 +42,15 @@ async function pay(a, outcome) {
 
 function startEdit(a) {
   editingId.value = a.id;
-  editStart.value = localInputValue(new Date(a.start));
+  editStart.value = localInputValue(snapToFiveMinutes(a.start) || new Date(a.start));
 }
 
 async function saveEdit(a) {
   if (!editStart.value) return;
+  const snapped = snapToFiveMinutes(editStart.value);
+  if (!snapped) return;
   const ok = await run(
-    () => api.patch(`/api/appointments/${a.id}`, { start: new Date(editStart.value).toISOString() }),
+    () => api.patch(`/api/appointments/${a.id}`, { start: snapped.toISOString() }),
     'زمان نوبت با موفقیت ویرایش شد',
   );
   if (ok) {
@@ -139,11 +142,8 @@ async function cancel(a) {
         </div>
 
         <form v-if="editingId === a.id" class="inline-editor" @submit.prevent="saveEdit(a)">
-          <div class="field" style="max-width: 290px">
-            <label>انتخاب زمان جدید (مضرب ۵ دقیقه)</label>
-            <input v-model="editStart" type="datetime-local" step="300" :min="minStart" class="ltr" />
-          </div>
-          <div class="row">
+          <PersianDateTimePicker v-model="editStart" label="انتخاب زمان جدید نوبت (مضرب ۵ دقیقه)" />
+          <div class="row" style="margin-top: 16px">
             <button class="primary btn-sm" :disabled="busy">ذخیره زمان جدید</button>
             <button type="button" class="ghost btn-sm" @click="editingId = null">انصراف</button>
           </div>

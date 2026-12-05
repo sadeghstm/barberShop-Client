@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   auth,
@@ -10,12 +10,18 @@ import {
   orderedUserRoles,
   homePathForRole,
 } from './store/auth.js';
+import { themeState, initTheme, toggleTheme } from './store/theme.js';
 import { ROLE_LABELS } from './utils/format.js';
 
 const router = useRouter();
 const switching = ref(false);
 const switchError = ref('');
 
+onMounted(() => {
+  initTheme();
+});
+
+const isDark = computed(() => themeState.mode === 'dark');
 const currentRole = computed(() => activeRole());
 const availableRoles = computed(() => orderedUserRoles());
 const panelLink = computed(() => (auth.user?.shopId ? `/shop/${auth.user.shopId}/panel` : null));
@@ -53,72 +59,103 @@ async function onLogout() {
     <header class="masthead">
       <div class="container masthead-inner">
         <RouterLink to="/" class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="6" cy="6" r="3" />
-              <circle cx="6" cy="18" r="3" />
-              <line x1="20" y1="4" x2="8.12" y2="15.88" />
-              <line x1="14.47" y1="14.48" x2="20" y2="20" />
-              <line x1="8.12" y1="8.12" x2="12" y2="12" />
-            </svg>
-          </span>
+          <span class="brand-mark" aria-hidden="true">/</span>
           <span class="brand-text">
             <span class="brand-title">نوبت‌دهی آرایشگاه</span>
             <span class="brand-sub">
               <template v-if="auth.user">حالت فعلی: {{ ROLE_LABELS[currentRole] ?? currentRole }}</template>
-              <template v-else>رزرو آنلاین و مدیریت صف روزانه</template>
+              <template v-else>سامانه هوشمند رزرو و مدیریت صف</template>
             </span>
           </span>
         </RouterLink>
 
-        <nav v-if="auth.user" class="nav" aria-label="منوی اصلی">
-          <!-- Customer links -->
-          <template v-if="currentRole === 'customer'">
-            <RouterLink to="/" exact-active-class="router-link-active" class="nav-link">آرایشگاه‌ها</RouterLink>
-            <RouterLink to="/appointments" class="nav-link">نوبت‌های من</RouterLink>
+        <nav class="nav" aria-label="منوی اصلی">
+          <template v-if="auth.user">
+            <!-- Customer links -->
+            <template v-if="currentRole === 'customer'">
+              <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه اصلی و آرایشگاه‌ها</RouterLink>
+              <RouterLink to="/appointments" active-class="active" class="nav-link">نوبت‌های من</RouterLink>
+            </template>
+
+            <!-- Barber / Shop Owner links -->
+            <template v-else-if="isShopMode && panelLink">
+              <RouterLink :to="panelLink" active-class="active" class="nav-link">پنل آرایشگاه</RouterLink>
+              <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه عمومی</RouterLink>
+            </template>
+
+            <!-- Admin / SuperAdmin links -->
+            <template v-else-if="isAdminMode">
+              <RouterLink to="/admin" active-class="active" class="nav-link">پنل مدیریت</RouterLink>
+              <RouterLink v-if="panelLink" :to="panelLink" active-class="active" class="nav-link">پنل آرایشگاه من</RouterLink>
+              <RouterLink to="/" exact-active-class="active" class="nav-link">فهرست آرایشگاه‌ها</RouterLink>
+            </template>
           </template>
 
-          <!-- Barber / Shop Owner links -->
-          <template v-else-if="isShopMode && panelLink">
-            <RouterLink :to="panelLink" class="nav-link">پنل آرایشگاه</RouterLink>
-            <RouterLink to="/" exact-active-class="router-link-active" class="nav-link">صفحه عمومی</RouterLink>
+          <template v-else>
+            <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه اصلی</RouterLink>
+            <a href="/#search-section" class="nav-link">جستجوی آرایشگاه</a>
+            <a href="/#onboarding-section" class="nav-link">نحوه کار سامانه</a>
+          </template>
+        </nav>
+
+        <div class="masthead-actions">
+          <!-- Theme Switcher Button -->
+          <button
+            type="button"
+            class="theme-toggle"
+            :aria-label="isDark ? 'تغییر به تم روشن' : 'تغییر به تم تیره'"
+            @click="toggleTheme"
+          >
+            <span class="theme-toggle-icon" aria-hidden="true">
+              <svg v-if="isDark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+              <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
+            <span>{{ isDark ? 'تم روشن' : 'تم تیره' }}</span>
+          </button>
+
+          <template v-if="auth.user">
+            <!-- Role Switcher (only shown if user holds > 1 role) -->
+            <div v-if="canSwitchRole()" class="role-switcher">
+              <span class="role-switcher-label">تغییر نقش:</span>
+              <select
+                :value="currentRole"
+                :disabled="switching"
+                aria-label="تغییر نقش کاربری"
+                @change="(e) => onRoleSelect(e.target.value)"
+              >
+                <option v-for="r in availableRoles" :key="r" :value="r">
+                  {{ ROLE_LABELS[r] ?? r }}
+                </option>
+              </select>
+            </div>
+
+            <RouterLink to="/profile" class="nav-user">
+              <span class="nav-avatar">{{ userInitial }}</span>
+              <span>{{ auth.user.name || auth.user.mobile }}</span>
+            </RouterLink>
+            <button class="ghost btn-sm" @click="onLogout">خروج</button>
           </template>
 
-          <!-- Admin / SuperAdmin links -->
-          <template v-else-if="isAdminMode">
-            <RouterLink to="/admin" class="nav-link">پنل مدیریت</RouterLink>
-            <RouterLink v-if="panelLink" :to="panelLink" class="nav-link">پنل آرایشگاه من</RouterLink>
-            <RouterLink to="/" exact-active-class="router-link-active" class="nav-link">فهرست آرایشگاه‌ها</RouterLink>
-          </template>
-
-          <!-- Role Switcher (only shown if user holds > 1 role) -->
-          <div v-if="canSwitchRole()" class="role-switcher">
-            <span class="role-switcher-label">تغییر نقش:</span>
-            <select
-              :value="currentRole"
-              :disabled="switching"
-              aria-label="تغییر نقش کاربری"
-              @change="(e) => onRoleSelect(e.target.value)"
-            >
-              <option v-for="r in availableRoles" :key="r" :value="r">
-                {{ ROLE_LABELS[r] ?? r }}
-              </option>
-            </select>
-          </div>
-
-          <span class="nav-sep" aria-hidden="true"></span>
-
-          <RouterLink to="/profile" class="nav-user">
-            <span class="nav-avatar">{{ userInitial }}</span>
-            <span>{{ auth.user.name || auth.user.mobile }}</span>
+          <RouterLink
+            v-else
+            to="/login"
+            class="btn primary btn-sm"
+          >
+            ورود / ثبت‌نام
           </RouterLink>
-          <button class="ghost btn-sm" @click="onLogout">خروج</button>
-        </nav>
-
-        <nav v-else class="nav" aria-label="منوی اصلی">
-          <RouterLink to="/" exact-active-class="router-link-active" class="nav-link">آرایشگاه‌ها</RouterLink>
-          <RouterLink to="/login" class="btn primary btn-sm">ورود / ثبت‌نام</RouterLink>
-        </nav>
+        </div>
       </div>
     </header>
 
@@ -152,8 +189,8 @@ async function onLogout() {
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>سامانه نوبت‌دهی آرایشگاه</span>
-        <span>زمان‌بندی شفاف، بدون معطلی</span>
+        <span>© 2024 سامانه هوشمند نوبت‌دهی آرایشگاه</span>
+        <span>نوبت‌دهی دقیق ۵ دقیقه‌ای • تقویم شمسی • بدون معطلی در سالن</span>
       </div>
     </footer>
   </div>

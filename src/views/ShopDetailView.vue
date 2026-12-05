@@ -5,7 +5,9 @@ import { api } from '../api.js';
 import { auth } from '../store/auth.js';
 import { useAction } from '../composables/useAction.js';
 import { money, faNum, dateLong, localInputValue } from '../utils/format.js';
+import { roundUpToFiveMinutes, snapToFiveMinutes } from '../utils/jalali.js';
 import Msg from '../components/Msg.vue';
+import PersianDateTimePicker from '../components/PersianDateTimePicker.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,7 +23,6 @@ const selected = ref(null);
 const startLocal = ref('');
 const pendingAppt = ref(null);
 const bookDone = ref(null);
-const minStart = localInputValue(new Date());
 
 const initialOf = (name) => (name || 'آ').trim().slice(0, 1);
 
@@ -48,7 +49,7 @@ function choose(barber, service) {
     return;
   }
   selected.value = { barber, service };
-  startLocal.value = '';
+  startLocal.value = localInputValue(roundUpToFiveMinutes(new Date()));
   bookError.value = '';
   bookNotice.value = '';
   bookDone.value = null;
@@ -64,11 +65,16 @@ async function book() {
     bookError.value = 'تاریخ و ساعت را انتخاب کنید';
     return;
   }
+  const normalizedDate = snapToFiveMinutes(startLocal.value);
+  if (!normalizedDate) {
+    bookError.value = 'تاریخ و ساعت انتخاب‌شده معتبر نیست';
+    return;
+  }
   const result = await run(() =>
     api.post('/api/appointments', {
       barberId: selected.value.barber.id,
       serviceId: selected.value.service.serviceId,
-      start: new Date(startLocal.value).toISOString(),
+      start: normalizedDate.toISOString(),
     }),
   );
   if (result?.appointment) {
@@ -146,9 +152,6 @@ async function payMock(outcome) {
     </section>
 
     <div v-if="bookDone" class="alert notice">
-      <svg class="alert-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="20 6 9 17 4 12" />
-      </svg>
       <span>
         نوبت شما برای <strong>{{ dateLong(bookDone.start) }}</strong> با موفقیت قطعی شد
         <template v-if="bookDone.paymentRef"> (کد پیگیری: <strong class="ltr">{{ bookDone.paymentRef }}</strong>)</template>.
@@ -186,7 +189,8 @@ async function payMock(outcome) {
           <div>
             <div class="service-title">{{ service.title }}</div>
             <div class="service-sub">
-              <span class="service-price">{{ money(service.price) }}</span>
+              <span v-if="auth.user && service.price != null" class="service-price">{{ money(service.price) }}</span>
+              <span v-else class="price-locked">نمایش قیمت پس از ورود</span>
               <span>•</span>
               <span>{{ faNum(service.durationMinutes) }} دقیقه</span>
             </div>
@@ -196,7 +200,7 @@ async function payMock(outcome) {
             :class="isSelected(barber, service) ? 'accent' : ''"
             @click="choose(barber, service)"
           >
-            {{ isSelected(barber, service) ? 'در حال انتخاب زمان' : 'گرفتن نوبت' }}
+            {{ isSelected(barber, service) ? 'در حال انتخاب زمان' : auth.user ? 'گرفتن نوبت' : 'ورود و گرفتن نوبت' }}
           </button>
         </div>
       </div>
@@ -204,15 +208,15 @@ async function payMock(outcome) {
       <form v-if="selected && selected.barber.id === barber.id" class="booking-drawer" @submit.prevent="book">
         <div class="booking-drawer-head">
           <span class="booking-drawer-title">رزرو «{{ selected.service.title }}» نزد {{ barber.displayName }}</span>
-          <span class="muted">{{ money(selected.service.price) }} — {{ faNum(selected.service.durationMinutes) }} دقیقه</span>
+          <span class="muted">
+            <template v-if="auth.user && selected.service.price != null">{{ money(selected.service.price) }} — </template>
+            {{ faNum(selected.service.durationMinutes) }} دقیقه
+          </span>
         </div>
 
-        <div class="field" style="max-width: 300px">
-          <label>تاریخ و ساعت نوبت (مضرب ۵ دقیقه)</label>
-          <input v-model="startLocal" type="datetime-local" step="300" :min="minStart" class="ltr" />
-        </div>
+        <PersianDateTimePicker v-model="startLocal" />
 
-        <div class="row">
+        <div class="row" style="margin-top: 18px">
           <button class="accent" :disabled="busy">ادامه و ثبت نوبت</button>
           <button type="button" class="ghost" @click="selected = null">انصراف</button>
         </div>
