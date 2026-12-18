@@ -5,6 +5,7 @@ import { api } from '../../api.js';
 import { useAction } from '../../composables/useAction.js';
 import { faNum } from '../../utils/format.js';
 import Msg from '../../components/Msg.vue';
+import BlockerModal from '../../components/BlockerModal.vue';
 
 const route = useRoute();
 const base = computed(() => `/api/shops/${route.params.shopId}/barbers`);
@@ -14,6 +15,14 @@ const items = ref([]);
 const form = ref({ mobile: '', displayName: '' });
 const editingId = ref(null);
 const editName = ref('');
+
+const blocker = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: null,
+  barber: null,
+});
 
 const load = async () => {
   items.value = (await api.get(`${base.value}?includeInactive=true`)).items;
@@ -47,20 +56,52 @@ const saveRename = (b) =>
 
 async function deactivate(b) {
   if (!window.confirm(`«${b.displayName}» غیرفعال شود؟`)) return;
-  await act(async () => {
+  let blocked = false;
+  const ok = await run(async () => {
     try {
-      await api.delete(`${base.value}/${b.id}`);
+      const res = await api.delete(`${base.value}/${b.id}`);
+      return res || true;
     } catch (err) {
       if (err.code === 'HAS_UPCOMING_APPOINTMENTS') {
-        const count = err.details?.upcomingAppointments ?? '';
-        const ok = window.confirm(`این آرایشگر ${count} نوبت فعال آینده دارد. آیا همه آن‌ها لغو شوند و آرایشگر غیرفعال گردد؟`);
-        if (!ok) return;
-        await api.delete(`${base.value}/${b.id}?forceCancel=true`);
-        return;
+        blocked = true;
+        blocker.value = {
+          open: true,
+          title: `تداخل غیرفعال‌سازی «${b.displayName}» با نوبت‌های آینده`,
+          message: err.message,
+          details: err.details || {},
+          barber: b,
+        };
+        return undefined;
       }
       throw err;
     }
   }, 'آرایشگر غیرفعال شد');
+
+  if (ok && !blocked) {
+    const message = notice.value;
+    await run(load);
+    notice.value = message;
+  }
+}
+
+async function confirmForceDeactivate({ cancelReason }) {
+  const b = blocker.value.barber;
+  if (!b) return;
+  const ok = await run(async () => {
+    const res = await api.delete(
+      `${base.value}/${b.id}?forceCancel=true&cancelReason=${encodeURIComponent(cancelReason)}`,
+      { forceCancel: true, cancelReason },
+    );
+    blocker.value.open = false;
+    blocker.value.barber = null;
+    return res || true;
+  }, `نوبت‌های آینده لغو شد و «${b.displayName}» غیرفعال گردید`);
+
+  if (ok) {
+    const message = notice.value;
+    await run(load);
+    notice.value = message;
+  }
 }
 
 const activate = (b) => act(() => api.patch(`${base.value}/${b.id}/activate`), 'آرایشگر دوباره فعال شد');
@@ -124,7 +165,7 @@ const activate = (b) => act(() => api.patch(`${base.value}/${b.id}/activate`), '
     <form class="form-grid" @submit.prevent="add">
       <div class="field">
         <label>شماره موبایل</label>
-        <input v-model="form.mobile" class="ltr" inputmode="numeric" placeholder="09123456789" required />
+        <input v-model="form.mobile" class="ltr" inputmode="numeric" placeholder="۰۹۱۲۳۴۵۶۷۸۹" required />
       </div>
       <div class="field">
         <label>نام نمایشی</label>
@@ -135,4 +176,14 @@ const activate = (b) => act(() => api.patch(`${base.value}/${b.id}/activate`), '
       </div>
     </form>
   </div>
+
+  <BlockerModal
+    :open="blocker.open"
+    :title="blocker.title"
+    :message="blocker.message"
+    :details="blocker.details"
+    :busy="busy"
+    @close="blocker.open = false"
+    @confirm-force="confirmForceDeactivate"
+  />
 </template>

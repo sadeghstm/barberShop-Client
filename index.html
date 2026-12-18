@@ -3,21 +3,36 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0c0c0e" />
-    <meta name="description" content="سامانه مدرن و فنی نوبت‌دهی آنلاین آرایشگاه و مدیریت صف روزانه" />
-    <meta property="og:title" content="نوبت‌دهی آرایشگاه | مدرن و فنی" />
-    <meta property="og:description" content="سامانه مدرن و فنی نوبت‌دهی آنلاین آرایشگاه و مدیریت صف روزانه" />
-    <title>نوبت‌دهی آرایشگاه | مدرن و فنی</title>
+    <meta name="theme-color" content="#f4efe6" />
+    <meta name="description" content="سامانه هوشمند نوبت‌دهی آنلاین آرایشگاه، تقویم شمسی و مدیریت صف روزانه" />
+    <meta property="og:title" content="نوبت‌دهی آرایشگاه | سامانه رزرو آنلاین و مدیریت صف" />
+    <meta property="og:description" content="سامانه هوشمند نوبت‌دهی آنلاین آرایشگاه، تقویم شمسی و مدیریت صف روزانه" />
+    <title>نوبت‌دهی آرایشگاه | سامانه رزرو آنلاین و مدیریت صف</title>
+    <script>
+      (function () {
+        try {
+          var saved =
+            localStorage.getItem('barbershop_theme') ||
+            localStorage.getItem('barbershop_theme_mode');
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var mode = saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', mode);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', mode === 'dark' ? '#141210' : '#f4efe6');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&family=Syne:wght@800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@500;600;700&family=Vazirmatn:wght@300;400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23ff4d00' stroke='%23e4e4e7' stroke-width='2'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='800' font-size='20' fill='%230c0c0e'%3E/%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1915'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23f4efe6' stroke-width='1.8'/%3E%3Cline x1='16' y1='6' x2='16' y2='26' stroke='%23d47852' stroke-width='2'/%3E%3C/svg%3E"
     />
   </head>
   <body>

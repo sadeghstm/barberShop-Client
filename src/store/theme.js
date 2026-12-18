@@ -1,18 +1,21 @@
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 
-const STORAGE_KEY = 'barbershop_theme_mode';
+export const STORAGE_KEY = 'barbershop_theme';
+const LEGACY_KEY = 'barbershop_theme_mode';
 
-export function resolveInitialTheme(savedValue, prefersLight = false) {
+export function resolveInitialTheme(savedValue, prefersDark = false) {
   if (savedValue === 'light' || savedValue === 'dark') return savedValue;
-  return prefersLight ? 'light' : 'dark';
+  return prefersDark ? 'dark' : 'light';
 }
 
 export function nextThemeMode(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+export const theme = ref('light');
+
 export const themeState = reactive({
-  mode: 'dark',
+  mode: 'light',
 });
 
 export function applyThemeToDom(mode) {
@@ -20,31 +23,46 @@ export function applyThemeToDom(mode) {
   document.documentElement.setAttribute('data-theme', mode);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', mode === 'light' ? '#f7f6f2' : '#111318');
+    metaTheme.setAttribute('content', mode === 'dark' ? '#141210' : '#f4efe6');
   }
 }
 
-export function initTheme() {
-  let saved = null;
-  try {
-    saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null;
-  } catch {
-    saved = null;
-  }
-  themeState.mode = resolveInitialTheme(saved, false);
-  applyThemeToDom(themeState.mode);
-  return themeState.mode;
-}
-
-export function toggleTheme() {
-  themeState.mode = nextThemeMode(themeState.mode);
+export function setTheme(mode) {
+  const valid = mode === 'dark' ? 'dark' : 'light';
+  theme.value = valid;
+  themeState.mode = valid;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, themeState.mode);
+      localStorage.setItem(STORAGE_KEY, valid);
+      localStorage.setItem(LEGACY_KEY, valid);
     }
   } catch {
     // ignore storage errors
   }
-  applyThemeToDom(themeState.mode);
-  return themeState.mode;
+  applyThemeToDom(valid);
+  return valid;
+}
+
+export function initTheme() {
+  let saved = null;
+  let prefersDark = false;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
+    }
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+  } catch {
+    saved = null;
+  }
+  const initial = resolveInitialTheme(saved, prefersDark);
+  theme.value = initial;
+  themeState.mode = initial;
+  applyThemeToDom(initial);
+  return initial;
+}
+
+export function toggleTheme() {
+  return setTheme(nextThemeMode(themeState.mode));
 }

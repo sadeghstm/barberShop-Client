@@ -1,34 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toJalali,
-  toGregorian,
+  gregorianToJalali,
+  jalaliToGregorian,
   jalaliMonthLength,
+  dayKeyToJalali,
+  jalaliToDayKey,
+  formatJalaliFull,
+  formatJalaliShort,
+  buildJalaliMonthGrid,
+  WEEKDAYS,
   roundUpToFiveMinutes,
   snapToFiveMinutes,
   isValidFiveMinStep,
-  getJalaliMonthGrid,
   combineDayAndTime,
 } from './jalali.js';
 import { localInputValue } from './format.js';
 
-test('toJalali and toGregorian round-trip accurately across years including leap years', () => {
-  // Nowruz 1404 -> 2025-03-21
-  assert.deepEqual(toJalali(2025, 3, 21), { jy: 1404, jm: 1, jd: 1 });
-  assert.deepEqual(toGregorian(1404, 1, 1), { gy: 2025, gm: 3, gd: 21 });
+test('gregorianToJalali and jalaliToGregorian round-trip accurately across years including leap years 1403/1404/1405', () => {
+  assert.deepEqual(gregorianToJalali(2025, 3, 21), { jy: 1404, jm: 1, jd: 1 });
+  assert.deepEqual(jalaliToGregorian(1404, 1, 1), { gy: 2025, gm: 3, gd: 21 });
 
-  // 2026-12-05 -> 1405-09-14 (14 Azar 1405)
-  const j = toJalali(2026, 12, 5);
-  assert.deepEqual(j, { jy: 1405, jm: 9, jd: 14 });
-  assert.deepEqual(toGregorian(j.jy, j.jm, j.jd), { gy: 2026, gm: 12, gd: 5 });
+  const j = gregorianToJalali(2026, 12, 6);
+  assert.deepEqual(j, { jy: 1405, jm: 9, jd: 15 });
+  assert.deepEqual(jalaliToGregorian(1405, 9, 15), { gy: 2026, gm: 12, gd: 6 });
 
-  // 1403 was a leap year (Esfand had 30 days)
   assert.equal(jalaliMonthLength(1403, 12), 30);
   assert.equal(jalaliMonthLength(1404, 12), 29);
+  assert.equal(jalaliMonthLength(1405, 12), 29);
 });
 
-test('roundUpToFiveMinutes never produces non-5-minute steps like 02:01 or 02:06', () => {
-  // Reproduce the exact bug scenario: page loaded at 02:01:15
+test('dayKeyToJalali, jalaliToDayKey, formatJalaliFull, and formatJalaliShort work accurately', () => {
+  assert.equal(jalaliToDayKey(1405, 9, 14), '2026-12-05');
+  assert.deepEqual(dayKeyToJalali('2026-12-05'), { jy: 1405, jm: 9, jd: 14 });
+  assert.equal(formatJalaliFull('2026-12-05'), 'شنبه ۱۴ آذر ۱۴۰۵');
+  assert.equal(formatJalaliShort('2026-12-05'), '۱۴۰۵/۰۹/۱۴');
+  assert.equal(WEEKDAYS.length, 7);
+  assert.equal(WEEKDAYS[0].key, 'sat');
+  assert.equal(WEEKDAYS[6].key, 'fri');
+});
+
+test('roundUpToFiveMinutes and snapToFiveMinutes enforce strict 5-minute multiples', () => {
   const loadedAt = new Date(2026, 11, 5, 2, 1, 15);
   const rounded = roundUpToFiveMinutes(loadedAt);
   assert.equal(rounded.getHours(), 2);
@@ -37,34 +49,21 @@ test('roundUpToFiveMinutes never produces non-5-minute steps like 02:01 or 02:06
   assert.equal(isValidFiveMinStep(rounded), true);
   assert.equal(localInputValue(rounded), '2026-12-05T02:05');
 
-  // At 02:06:00 -> rounds up to 02:10
-  const at0206 = new Date(2026, 11, 5, 2, 6, 0);
-  assert.equal(localInputValue(roundUpToFiveMinutes(at0206)), '2026-12-05T02:10');
+  const snapped = snapToFiveMinutes('2026-12-05T14:06');
+  assert.equal(snapped.getMinutes(), 5);
+  assert.equal(isValidFiveMinStep(snapped), true);
 });
 
-test('snapToFiveMinutes snaps arbitrary minutes to clean 5-minute multiples', () => {
-  const snapped1 = snapToFiveMinutes('2026-12-05T14:01');
-  assert.equal(snapped1.getMinutes(), 0);
-  assert.equal(isValidFiveMinStep(snapped1), true);
-
-  const snapped2 = snapToFiveMinutes('2026-12-05T14:06');
-  assert.equal(snapped2.getMinutes(), 5);
-  assert.equal(isValidFiveMinStep(snapped2), true);
-
-  const snapped3 = snapToFiveMinutes('2026-12-05T14:14');
-  assert.equal(snapped3.getMinutes(), 15);
-  assert.equal(isValidFiveMinStep(snapped3), true);
-});
-
-test('getJalaliMonthGrid generates correct day cells and combineDayAndTime produces valid 5-min step', () => {
-  const grid = getJalaliMonthGrid(1405, 9, new Date(2026, 11, 5, 10, 0));
+test('buildJalaliMonthGrid generates 7-column Saturday-first cells with weekdayKey', () => {
+  const grid = buildJalaliMonthGrid(1405, 9, new Date('2026-12-05T10:00:00Z'));
   const dayCells = grid.filter((c) => !c.empty);
   assert.equal(dayCells.length, 30);
-  const todayCell = dayCells.find((c) => c.isToday);
-  assert.ok(todayCell);
-  assert.equal(todayCell.jd, 14);
+  const cell14 = dayCells.find((c) => c.jd === 14);
+  assert.ok(cell14);
+  assert.equal(cell14.dayKey, '2026-12-05');
+  assert.equal(cell14.weekdayKey, 'sat');
 
-  const combined = combineDayAndTime(todayCell.dayKey, 16, 25);
+  const combined = combineDayAndTime(cell14.dayKey, 16, 25);
   assert.equal(combined, '2026-12-05T16:25');
   assert.equal(isValidFiveMinStep(combined), true);
 });

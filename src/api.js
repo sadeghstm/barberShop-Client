@@ -1,4 +1,5 @@
 const BASE = import.meta.env?.VITE_API_URL ?? '';
+const toFaDigits = (n) => String(n ?? '').replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 
 async function request(method, url, body) {
   const res = await fetch(BASE + url, {
@@ -12,15 +13,16 @@ async function request(method, url, body) {
   const data = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
 
   if (!res.ok) {
-    const error = new Error(data?.error?.message ?? `خطای سرور (${res.status})؛ دوباره تلاش کنید`);
+    const errPayload = data?.error ?? data;
+    const error = new Error(errPayload?.message ?? `خطای سرور (${toFaDigits(res.status)})؛ دوباره تلاش کنید`);
     error.status = res.status;
-    error.code = data?.error?.code;
-    error.details = data?.error?.details;
+    error.code = errPayload?.code;
+    error.details = errPayload?.details;
     throw error;
   }
 
   if (res.status !== 204 && data === null) {
-    throw new Error('پاسخ معتبر JSON از سرور دریافت نشد؛ تنظیمات /api/* روی Render را بررسی کنید');
+    throw new Error('پاسخ معتبری از سرور دریافت نشد؛ تنظیمات ارتباط با سرور را بررسی کنید');
   }
 
   return data;
@@ -31,5 +33,5 @@ export const api = {
   post: (url, body = {}) => request('POST', url, body),
   put: (url, body = {}) => request('PUT', url, body),
   patch: (url, body = {}) => request('PATCH', url, body),
-  delete: (url) => request('DELETE', url),
+  delete: (url, body) => request('DELETE', url, body),
 };

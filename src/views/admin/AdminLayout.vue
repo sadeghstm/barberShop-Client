@@ -10,6 +10,8 @@
     <RouterLink to="/admin" exact-active-class="router-link-active">آرایشگاه‌ها و مالکان</RouterLink>
     <RouterLink to="/admin/services">کاتالوگ خدمات</RouterLink>
     <RouterLink to="/admin/users">کاربران و نقش‌ها</RouterLink>
+    <RouterLink to="/admin/reports">گزارش مالی</RouterLink>
+    <RouterLink to="/admin/audit-logs">لاگ‌های ممیزی</RouterLink>
   </nav>
 
   <RouterView />

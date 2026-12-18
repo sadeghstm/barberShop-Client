@@ -34,6 +34,9 @@ const full = computed(() => isAdmin() || isOwner());
     <template v-if="full">
       <RouterLink :to="`/shop/${shopId}/panel/barbers`">آرایشگران</RouterLink>
       <RouterLink :to="`/shop/${shopId}/panel/prices`">قیمت و مدت خدمات</RouterLink>
+      <RouterLink :to="`/shop/${shopId}/panel/reviews`">نظرات مشتریان</RouterLink>
+      <RouterLink :to="`/shop/${shopId}/panel/reports`">گزارش مالی</RouterLink>
+      <RouterLink :to="`/shop/${shopId}/panel/audit-logs`">لاگ‌های ممیزی</RouterLink>
       <RouterLink :to="`/shop/${shopId}/panel/settings`">مشخصات آرایشگاه</RouterLink>
     </template>
   </nav>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   auth,
@@ -11,7 +11,14 @@ import {
   homePathForRole,
 } from './store/auth.js';
 import { themeState, initTheme, toggleTheme } from './store/theme.js';
-import { ROLE_LABELS } from './utils/format.js';
+import {
+  startNotificationPolling,
+  stopNotificationPolling,
+  refreshUnreadCount,
+  resetNotifications,
+} from './store/notifications.js';
+import { ROLE_LABELS, money } from './utils/format.js';
+import NotificationBell from './components/NotificationBell.vue';
 
 const router = useRouter();
 const switching = ref(false);
@@ -19,6 +26,31 @@ const switchError = ref('');
 
 onMounted(() => {
   initTheme();
+  if (auth.user) {
+    startNotificationPolling();
+  }
+});
+
+onUnmounted(() => {
+  stopNotificationPolling();
+});
+
+watch(
+  () => auth.user?.id,
+  (userId) => {
+    if (userId) {
+      startNotificationPolling();
+    } else {
+      stopNotificationPolling();
+      resetNotifications();
+    }
+  },
+);
+
+router.afterEach(() => {
+  if (auth.user) {
+    refreshUnreadCount();
+  }
 });
 
 const isDark = computed(() => themeState.mode === 'dark');
@@ -50,6 +82,7 @@ async function onRoleSelect(role) {
 
 async function onLogout() {
   await logout();
+  resetNotifications();
   router.push('/');
 }
 </script>
@@ -73,8 +106,9 @@ async function onLogout() {
           <template v-if="auth.user">
             <!-- Customer links -->
             <template v-if="currentRole === 'customer'">
-              <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه اصلی و آرایشگاه‌ها</RouterLink>
+              <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه اصلی</RouterLink>
               <RouterLink to="/appointments" active-class="active" class="nav-link">نوبت‌های من</RouterLink>
+              <RouterLink to="/wallet" active-class="active" class="nav-link">کیف پول</RouterLink>
             </template>
 
             <!-- Barber / Shop Owner links -->
@@ -103,7 +137,8 @@ async function onLogout() {
           <button
             type="button"
             class="theme-toggle"
-            :aria-label="isDark ? 'تغییر به تم روشن' : 'تغییر به تم تیره'"
+            :title="isDark ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'"
+            :aria-label="isDark ? 'تغییر به حالت روشن' : 'تغییر به حالت تاریک'"
             @click="toggleTheme"
           >
             <span class="theme-toggle-icon" aria-hidden="true">
@@ -122,13 +157,22 @@ async function onLogout() {
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
               </svg>
             </span>
-            <span>{{ isDark ? 'تم روشن' : 'تم تیره' }}</span>
+            <span>{{ isDark ? 'حالت روشن' : 'حالت تاریک' }}</span>
           </button>
 
           <template v-if="auth.user">
+            <!-- Notification Bell -->
+            <NotificationBell />
+
+            <!-- Wallet Balance Chip -->
+            <RouterLink to="/wallet" class="nav-wallet" title="موجودی کیف پول و شارژ">
+              <span class="nav-wallet-label">کیف پول:</span>
+              <strong>{{ money(auth.user.walletBalance ?? 0) }}</strong>
+            </RouterLink>
+
             <!-- Role Switcher (only shown if user holds > 1 role) -->
             <div v-if="canSwitchRole()" class="role-switcher">
-              <span class="role-switcher-label">تغییر نقش:</span>
+              <span class="role-switcher-label">نقش:</span>
               <select
                 :value="currentRole"
                 :disabled="switching"
@@ -189,7 +233,7 @@ async function onLogout() {
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>© 2024 سامانه هوشمند نوبت‌دهی آرایشگاه</span>
+        <span>© ۱۴۰۵ سامانه هوشمند نوبت‌دهی آرایشگاه</span>
         <span>نوبت‌دهی دقیق ۵ دقیقه‌ای • تقویم شمسی • بدون معطلی در سالن</span>
       </div>
     </footer>

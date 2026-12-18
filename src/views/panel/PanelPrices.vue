@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { api } from '../../api.js';
 import { useAction } from '../../composables/useAction.js';
 import Msg from '../../components/Msg.vue';
+import BlockerModal from '../../components/BlockerModal.vue';
 
 const route = useRoute();
 const base = computed(() => `/api/shops/${route.params.shopId}/barbers`);
@@ -13,6 +14,14 @@ const barbers = ref([]);
 const barberId = ref('');
 const catalog = ref([]);
 const rows = ref([]);
+
+const blocker = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: null,
+  row: null,
+});
 
 async function loadRows() {
   rows.value = [];
@@ -53,7 +62,56 @@ async function act(fn, success) {
 
 const url = (r) => `${base.value}/${barberId.value}/services/${r.serviceId}`;
 const save = (r) => act(() => api.put(url(r), { price: Number(r.priceInput), durationMinutes: Number(r.durationInput) }), `«${r.title}» ذخیره شد`);
-const remove = (r) => window.confirm(`«${r.title}» از فهرست این آرایشگر حذف شود؟`) && act(() => api.delete(url(r)), 'حذف شد');
+
+async function remove(r) {
+  if (!window.confirm(`«${r.title}» از فهرست این آرایشگر حذف شود؟`)) return;
+  let blocked = false;
+  const ok = await run(async () => {
+    try {
+      const res = await api.delete(url(r));
+      return res || true;
+    } catch (err) {
+      if (err.code === 'HAS_UPCOMING_APPOINTMENTS') {
+        blocked = true;
+        blocker.value = {
+          open: true,
+          title: `تداخل حذف خدمت «${r.title}» با نوبت‌های آینده`,
+          message: err.message,
+          details: err.details || {},
+          row: r,
+        };
+        return undefined;
+      }
+      throw err;
+    }
+  }, `خدمت «${r.title}» از فهرست این آرایشگر حذف شد`);
+
+  if (ok && !blocked) {
+    const message = notice.value;
+    await run(loadRows);
+    notice.value = message;
+  }
+}
+
+async function confirmForceRemove({ cancelReason }) {
+  const r = blocker.value.row;
+  if (!r) return;
+  const ok = await run(async () => {
+    const res = await api.delete(
+      `${url(r)}?forceCancel=true&cancelReason=${encodeURIComponent(cancelReason)}`,
+      { forceCancel: true, cancelReason },
+    );
+    blocker.value.open = false;
+    blocker.value.row = null;
+    return res || true;
+  }, `نوبت‌های آینده لغو شد و خدمت «${r.title}» حذف گردید`);
+
+  if (ok) {
+    const message = notice.value;
+    await run(loadRows);
+    notice.value = message;
+  }
+}
 </script>
 
 <template>
@@ -95,7 +153,7 @@ const remove = (r) => window.confirm(`«${r.title}» از فهرست این آر
                 {{ r.configured ? 'فعال' : 'تنظیم‌نشده' }}
               </span>
             </td>
-            <td><input v-model="r.priceInput" class="short ltr" inputmode="numeric" placeholder="250000" /></td>
+            <td><input v-model="r.priceInput" class="short ltr" inputmode="numeric" placeholder="۲۵۰۰۰۰" /></td>
             <td><input v-model="r.durationInput" class="short ltr" inputmode="numeric" /></td>
             <td class="td-actions">
               <div class="row">
@@ -110,4 +168,14 @@ const remove = (r) => window.confirm(`«${r.title}» از فهرست این آر
       </table>
     </div>
   </div>
+
+  <BlockerModal
+    :open="blocker.open"
+    :title="blocker.title"
+    :message="blocker.message"
+    :details="blocker.details"
+    :busy="busy"
+    @close="blocker.open = false"
+    @confirm-force="confirmForceRemove"
+  />
 </template>

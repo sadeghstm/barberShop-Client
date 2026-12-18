@@ -28,10 +28,34 @@ export async function verifyOtp(mobile, code) {
 }
 
 export async function switchRole(role) {
-  const result = await api.patch('/api/auth/active-role', { role });
+  let result;
+  try {
+    result = await api.patch('/api/auth/active-role', { role });
+  } catch (err) {
+    if (err.status === 404) {
+      result = await api.post('/api/auth/switch-role', { role });
+    } else {
+      throw err;
+    }
+  }
   auth.user = result.user;
   auth.justLoggedIn = false;
   return result.user;
+}
+
+export function updateWalletBalance(balance) {
+  if (auth.user && balance !== undefined && balance !== null) {
+    auth.user.walletBalance = Number(balance);
+  }
+}
+
+export async function refreshUser() {
+  try {
+    const res = await api.get('/api/auth/me');
+    if (res?.user) auth.user = res.user;
+  } catch {
+    // ignore transient refresh failure
+  }
 }
 
 export async function logout() {

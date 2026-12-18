@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { api } from '../api.js';
 import { faNum } from '../utils/format.js';
+import { faDigits } from '../utils/jalali.js';
 import {
   POPULAR_CITIES,
   PLATFORM_BENEFITS,
@@ -11,6 +12,7 @@ import {
   searchFallbackCitiesByQuery,
 } from '../utils/iranLocationsFallback.js';
 import Pager from '../components/Pager.vue';
+import StarRating from '../components/StarRating.vue';
 
 const LIMIT = 10;
 const shops = ref([]);
@@ -49,7 +51,7 @@ const activeOnboardingStep = computed(
   () => currentOnboardingSteps.value[activeStepIdx.value] || currentOnboardingSteps.value[0],
 );
 
-const faIndex = (i) => String((page.value - 1) * LIMIT + i + 1).padStart(2, '0');
+const faIndex = (i) => faDigits(String((page.value - 1) * LIMIT + i + 1).padStart(2, '0'));
 
 async function loadShops() {
   loading.value = true;
@@ -238,22 +240,22 @@ watch(page, loadShops);
 
       <div class="hero-highlights">
         <div class="hero-stat-card">
-          <span class="hero-stat-num">STEP // 05 MIN</span>
+          <span class="hero-stat-num">گام‌های ۵ دقیقه‌ای</span>
           <div class="hero-stat-title">زمان‌بندی دقیق ۵ دقیقه‌ای</div>
           <p class="hero-stat-desc">انتخاب ساعت و دقیقه استاندارد بدون خطای تداخل نوبت‌ها</p>
         </div>
         <div class="hero-stat-card teal">
-          <span class="hero-stat-num">JALALI // CALENDAR</span>
+          <span class="hero-stat-num">تقویم شمسی</span>
           <div class="hero-stat-title">تقویم کامل شمسی</div>
           <p class="hero-stat-desc">نمایش ماه‌ها و روزهای ایرانی به همراه میانبر امروز و فردا</p>
         </div>
         <div class="hero-stat-card teal">
-          <span class="hero-stat-num">UNIFIED // QUEUE</span>
+          <span class="hero-stat-num">صف یکپارچه</span>
           <div class="hero-stat-title">صف هماهنگ آنلاین و حضوری</div>
           <p class="hero-stat-desc">ثبت مراجعین حضوری در انتهای صف بدون برهم زدن نوبت‌های آنلاین</p>
         </div>
         <div class="hero-stat-card">
-          <span class="hero-stat-num">SMART // PANEL</span>
+          <span class="hero-stat-num">پنل هوشمند</span>
           <div class="hero-stat-title">پنل اختصاصی آرایشگر و سالن</div>
           <p class="hero-stat-desc">تعریف تعرفه خدمات، مدیریت زنده صف روزانه و جابه‌جایی نوبت</p>
         </div>
@@ -290,7 +292,7 @@ watch(page, loadShops);
   <!-- 3. Centered Barbershop Search & Directory (Middle of Page) -->
   <section id="search-section" class="search-hub-section">
     <div class="section-header centered">
-      <span class="page-kicker">DIRECTORY & LOCATION FINDER</span>
+      <span class="page-kicker">جستجو در فهرست سراسری</span>
       <h2>جستجو و انتخاب آرایشگاه در شهر شما</h2>
       <p class="muted" style="font-size: 0.96rem">
         نام شهر خود را جستجو کنید یا از فهرست استان‌ها انتخاب نمایید تا آرایشگاه‌های فعال همان شهر نمایش داده شوند.
@@ -461,6 +463,9 @@ watch(page, loadShops);
                 <span class="shop-index ltr">{{ faIndex(idx) }}</span>
               </div>
               <h2 class="shop-name">{{ shop.name }}</h2>
+              <div style="margin-bottom: 10px">
+                <StarRating :average="shop.ratingAverage" :count="shop.ratingCount" compact />
+              </div>
               <div class="shop-meta">
                 <div>{{ shop.address }}</div>
                 <div v-if="shop.phone" class="muted" style="margin-top: 4px">
@@ -484,7 +489,7 @@ watch(page, loadShops);
   <!-- 4. Scroll-Guided Interactive Workflow Onboarding -->
   <section id="onboarding-section" class="onboarding-section">
     <div class="section-header centered">
-      <span class="page-kicker">WORKFLOW ONBOARDING</span>
+      <span class="page-kicker">آشنایی گام‌به‌گام با سامانه</span>
       <h2>سامانه چطور کار می‌کند؟ (راهنمای جریان کاری)</h2>
       <p class="muted" style="font-size: 0.95rem">
         با اسکرول کردن روی مراحل زیر یا کلیک روی هر گام، منطق کامل کارکرد سامانه را برای مشتریان و مدیران آرایشگاه ببینید.

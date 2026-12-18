@@ -6,6 +6,7 @@ import { faNum } from '../../utils/format.js';
 import Msg from '../../components/Msg.vue';
 import Pager from '../../components/Pager.vue';
 import LocationPicker from '../../components/LocationPicker.vue';
+import BlockerModal from '../../components/BlockerModal.vue';
 
 const LIMIT = 20;
 const { error, notice, busy, run } = useAction();
@@ -13,6 +14,14 @@ const { error, notice, busy, run } = useAction();
 const items = ref([]);
 const total = ref(0);
 const page = ref(1);
+
+const blocker = ref({
+  open: false,
+  title: '',
+  message: '',
+  details: null,
+  shop: null,
+});
 
 const emptyForm = () => ({ name: '', slug: '', province: '', city: '', address: '', phone: '', ownerName: '', ownerMobile: '' });
 const form = ref(emptyForm());
@@ -82,20 +91,52 @@ const saveOwner = () =>
 
 async function deactivate(s) {
   if (!window.confirm(`آرایشگاه «${s.name}» غیرفعال شود؟`)) return;
-  await act(async () => {
+  let blocked = false;
+  const ok = await run(async () => {
     try {
-      await api.delete(`/api/shops/${s.id}`);
+      const res = await api.delete(`/api/shops/${s.id}`);
+      return res || true;
     } catch (err) {
       if (err.code === 'HAS_UPCOMING_APPOINTMENTS') {
-        const count = err.details?.upcomingAppointments ?? '';
-        const ok = window.confirm(`این آرایشگاه ${count} نوبت فعال آینده دارد. آیا همه آن‌ها لغو شوند و آرایشگاه غیرفعال گردد؟`);
-        if (!ok) return;
-        await api.delete(`/api/shops/${s.id}?forceCancel=true`);
-        return;
+        blocked = true;
+        blocker.value = {
+          open: true,
+          title: `تداخل غیرفعال‌سازی آرایشگاه «${s.name}» با نوبت‌های آینده`,
+          message: err.message,
+          details: err.details || {},
+          shop: s,
+        };
+        return undefined;
       }
       throw err;
     }
   }, 'آرایشگاه غیرفعال شد');
+
+  if (ok && !blocked) {
+    const message = notice.value;
+    await run(load);
+    notice.value = message;
+  }
+}
+
+async function confirmForceDeactivate({ cancelReason }) {
+  const s = blocker.value.shop;
+  if (!s) return;
+  const ok = await run(async () => {
+    const res = await api.delete(
+      `/api/shops/${s.id}?forceCancel=true&cancelReason=${encodeURIComponent(cancelReason)}`,
+      { forceCancel: true, cancelReason },
+    );
+    blocker.value.open = false;
+    blocker.value.shop = null;
+    return res || true;
+  }, `نوبت‌های آینده لغو شد و آرایشگاه «${s.name}» غیرفعال گردید`);
+
+  if (ok) {
+    const message = notice.value;
+    await run(load);
+    notice.value = message;
+  }
 }
 
 const activate = (s) => act(() => api.patch(`/api/shops/${s.id}/activate`), 'آرایشگاه دوباره فعال شد');
@@ -202,7 +243,7 @@ const activate = (s) => act(() => api.patch(`/api/shops/${s.id}/activate`), 'آ�
         </div>
         <div class="field">
           <label>موبایل مالک جدید</label>
-          <input v-model="ownerForm.ownerMobile" class="ltr" inputmode="numeric" placeholder="0912..." required />
+          <input v-model="ownerForm.ownerMobile" class="ltr" inputmode="numeric" placeholder="۰۹۱۲..." required />
         </div>
         <div class="span-2 row">
           <button class="primary btn-sm" :disabled="busy">ثبت مالک</button>
@@ -223,8 +264,8 @@ const activate = (s) => act(() => api.patch(`/api/shops/${s.id}/activate`), 'آ�
         <input v-model="form.name" placeholder="مثلاً آرایشگاه آزادی" required />
       </div>
       <div class="field">
-        <label>شناسه یکتا (Slug انگلیسی)</label>
-        <input v-model="form.slug" class="ltr" placeholder="azadi-barber" required />
+        <label>شناسه یکتای آدرس</label>
+        <input v-model="form.slug" class="ltr" placeholder="شناسه کوتاه آدرس" required />
       </div>
       <div class="span-2">
         <LocationPicker v-model:province="form.province" v-model:city="form.city" />
@@ -235,7 +276,7 @@ const activate = (s) => act(() => api.patch(`/api/shops/${s.id}/activate`), 'آ�
       </div>
       <div class="field">
         <label>تلفن آرایشگاه</label>
-        <input v-model="form.phone" class="ltr" placeholder="021..." />
+        <input v-model="form.phone" class="ltr" placeholder="۰۲۱..." />
       </div>
       <div class="field">
         <label>نام مالک</label>
@@ -243,11 +284,21 @@ const activate = (s) => act(() => api.patch(`/api/shops/${s.id}/activate`), 'آ�
       </div>
       <div class="field">
         <label>موبایل مالک</label>
-        <input v-model="form.ownerMobile" class="ltr" inputmode="numeric" placeholder="09123456789" required />
+        <input v-model="form.ownerMobile" class="ltr" inputmode="numeric" placeholder="۰۹۱۲۳۴۵۶۷۸۹" required />
       </div>
       <div class="span-2" style="padding-top: 4px">
         <button class="primary" :disabled="busy">ساخت آرایشگاه و تعریف مالک</button>
       </div>
     </form>
   </div>
+
+  <BlockerModal
+    :open="blocker.open"
+    :title="blocker.title"
+    :message="blocker.message"
+    :details="blocker.details"
+    :busy="busy"
+    @close="blocker.open = false"
+    @confirm-force="confirmForceDeactivate"
+  />
 </template>

@@ -11,7 +11,7 @@ import {
   homePathForRole,
 } from '../store/auth.js';
 import { useAction } from '../composables/useAction.js';
-import { ROLE_LABELS } from '../utils/format.js';
+import { ROLE_LABELS, money } from '../utils/format.js';
 import Msg from '../components/Msg.vue';
 
 const router = useRouter();
@@ -60,6 +60,22 @@ async function onSwitch(role) {
         </div>
         <button class="primary" :disabled="busy">ذخیره تغییرات</button>
       </form>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">کیف پول و اعلان‌ها</h2>
+      <div class="row between" style="gap: 14px; flex-wrap: wrap">
+        <div>
+          <div class="muted" style="font-size: 0.84rem">موجودی فعلی کیف پول</div>
+          <div style="font-size: 1.35rem; font-weight: 800; color: var(--accent)">
+            {{ money(auth.user.walletBalance ?? 0) }}
+          </div>
+        </div>
+        <div class="row">
+          <RouterLink to="/wallet" class="btn primary btn-sm">مدیریت و شارژ کیف پول</RouterLink>
+          <RouterLink to="/notifications" class="btn btn-sm">مرکز اعلان‌ها</RouterLink>
+        </div>
+      </div>
     </div>
 
     <div class="card">
