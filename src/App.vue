@@ -108,6 +108,7 @@ async function onLogout() {
             <template v-if="currentRole === 'customer'">
               <RouterLink to="/" exact-active-class="active" class="nav-link">صفحه اصلی</RouterLink>
               <RouterLink to="/appointments" active-class="active" class="nav-link">نوبت‌های من</RouterLink>
+              <RouterLink to="/favorites" active-class="active" class="nav-link">علاقه‌مندی‌ها</RouterLink>
               <RouterLink to="/wallet" active-class="active" class="nav-link">کیف پول</RouterLink>
             </template>
 

@@ -17,6 +17,8 @@ async function request(method, url, body) {
     const error = new Error(errPayload?.message ?? `خطای سرور (${toFaDigits(res.status)})؛ دوباره تلاش کنید`);
     error.status = res.status;
     error.code = errPayload?.code;
+    error.reasonCode = errPayload?.reasonCode ?? errPayload?.details?.reasonCode;
+    error.requestId = errPayload?.requestId ?? data?.requestId;
     error.details = errPayload?.details;
     throw error;
   }

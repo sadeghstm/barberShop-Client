@@ -1,8 +1,15 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { api } from '../api.js';
+import { auth } from '../store/auth.js';
 import { faNum } from '../utils/format.js';
 import { faDigits } from '../utils/jalali.js';
+import {
+  SHOP_SORT_OPTIONS,
+  MIN_RATING_OPTIONS,
+  buildShopListQuery,
+} from '../utils/phase6.js';
 import {
   POPULAR_CITIES,
   PLATFORM_BENEFITS,
@@ -14,6 +21,9 @@ import {
 import Pager from '../components/Pager.vue';
 import StarRating from '../components/StarRating.vue';
 
+const route = useRoute();
+const router = useRouter();
+
 const LIMIT = 10;
 const shops = ref([]);
 const total = ref(0);
@@ -22,8 +32,16 @@ const loading = ref(true);
 const error = ref('');
 
 // Active shop filters
+const searchText = ref('');
+const appliedSearch = ref('');
 const selectedProvince = ref('');
 const selectedCity = ref('');
+const selectedServiceId = ref('');
+const minRating = ref(0);
+const sortBy = ref('newest');
+const servicesList = ref([]);
+const favBusyId = ref(null);
+const favError = ref('');
 
 // Location browser state
 const searchMode = ref('city'); // 'city' | 'province'
@@ -53,16 +71,54 @@ const activeOnboardingStep = computed(
 
 const faIndex = (i) => faDigits(String((page.value - 1) * LIMIT + i + 1).padStart(2, '0'));
 
+const hasActiveFilters = computed(() =>
+  Boolean(
+    appliedSearch.value ||
+      selectedProvince.value ||
+      selectedCity.value ||
+      selectedServiceId.value ||
+      Number(minRating.value) > 0 ||
+      sortBy.value !== 'newest',
+  ),
+);
+
+const selectedServiceTitle = computed(() => {
+  if (!selectedServiceId.value) return '';
+  const hit = servicesList.value.find((s) => String(s.id) === String(selectedServiceId.value));
+  return hit?.title || hit?.name || '';
+});
+
+const selectedSortLabel = computed(() => {
+  const hit = SHOP_SORT_OPTIONS.find((o) => o.value === sortBy.value);
+  return hit?.label || '';
+});
+
+async function loadServicesCatalog() {
+  try {
+    const data = await api.get('/api/services');
+    servicesList.value = Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    servicesList.value = [];
+  }
+}
+
 async function loadShops() {
   loading.value = true;
   error.value = '';
   try {
-    const query = new URLSearchParams({ page: page.value, limit: LIMIT });
-    if (selectedProvince.value) query.set('province', selectedProvince.value);
-    if (selectedCity.value) query.set('city', selectedCity.value);
+    const query = buildShopListQuery({
+      page: page.value,
+      limit: LIMIT,
+      search: appliedSearch.value,
+      province: selectedProvince.value,
+      city: selectedCity.value,
+      serviceId: selectedServiceId.value,
+      minRating: minRating.value,
+      sort: sortBy.value,
+    });
     const data = await api.get(`/api/shops?${query}`);
-    shops.value = data.items;
-    total.value = data.total;
+    shops.value = data.items || [];
+    total.value = Number(data.total ?? shops.value.length);
   } catch (err) {
     error.value = err.message;
   } finally {
@@ -70,23 +126,60 @@ async function loadShops() {
   }
 }
 
-function applyShopFilter(province, city) {
-  selectedProvince.value = province || '';
-  selectedCity.value = city || '';
+function reloadFromFirstPage() {
   if (page.value === 1) loadShops();
   else page.value = 1;
 }
 
+function submitAdvancedSearch() {
+  appliedSearch.value = searchText.value.trim();
+  reloadFromFirstPage();
+}
+
+function applyShopFilter(province, city) {
+  selectedProvince.value = province || '';
+  selectedCity.value = city || '';
+  reloadFromFirstPage();
+}
+
 function clearAllFilters() {
+  searchText.value = '';
+  appliedSearch.value = '';
   selectedProvince.value = '';
   selectedCity.value = '';
+  selectedServiceId.value = '';
+  minRating.value = 0;
+  sortBy.value = 'newest';
   cityQuery.value = '';
   cityMatches.value = [];
   citySearchDone.value = false;
   pickedState.value = null;
   stateCities.value = [];
-  if (page.value === 1) loadShops();
-  else page.value = 1;
+  reloadFromFirstPage();
+}
+
+async function toggleFavorite(shop) {
+  if (!auth.user) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  if (!shop || favBusyId.value === shop.id) return;
+  favBusyId.value = shop.id;
+  favError.value = '';
+  const prev = Boolean(shop.isFavorite);
+  shop.isFavorite = !prev;
+  try {
+    if (prev) {
+      await api.delete(`/api/favorites/${shop.id}`);
+    } else {
+      await api.post(`/api/favorites/${shop.id}`);
+    }
+  } catch (err) {
+    shop.isFavorite = prev;
+    favError.value = err.message || 'خطا در به‌روزرسانی علاقه‌مندی‌ها';
+  } finally {
+    favBusyId.value = null;
+  }
 }
 
 // Mode 1: Search city directly (with graceful fallback to built-in Iranian cities)
@@ -204,6 +297,7 @@ function switchOnboardingRole(role) {
 }
 
 onMounted(() => {
+  loadServicesCatalog();
   loadShops();
   nextTick(() => {
     setupScrollOnboardingObserver();
@@ -215,6 +309,7 @@ onBeforeUnmount(() => {
 });
 
 watch(page, loadShops);
+watch([selectedServiceId, minRating, sortBy], reloadFromFirstPage);
 </script>
 
 <template>
@@ -412,18 +507,78 @@ watch(page, loadShops);
       <div v-if="locError" class="alert error">
         {{ locError }}
       </div>
+
+      <!-- Advanced Search, Service, Rating & Sort Controls -->
+      <div class="adv-filter-bar">
+        <form class="adv-search-form" @submit.prevent="submitAdvancedSearch">
+          <div class="field" style="margin-bottom: 0; flex: 1">
+            <label for="shop-search-input">جستجو در نام، آدرس یا نشانی آرایشگاه</label>
+            <div class="search-row" style="margin-top: 0">
+              <input
+                id="shop-search-input"
+                v-model="searchText"
+                placeholder="مثلاً پیرایش مدرن، خیابان ولیعصر..."
+              />
+              <button type="submit" class="btn primary btn-sm">جستجو</button>
+              <button
+                v-if="searchText || appliedSearch"
+                type="button"
+                class="ghost btn-sm"
+                @click="searchText = ''; appliedSearch = ''; reloadFromFirstPage()"
+              >
+                پاک کردن
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="adv-select-grid">
+          <div class="field" style="margin-bottom: 0">
+            <label for="shop-service-filter">فیلتر بر اساس خدمت</label>
+            <select id="shop-service-filter" v-model="selectedServiceId">
+              <option value="">همه خدمات</option>
+              <option v-for="svc in servicesList" :key="svc.id" :value="String(svc.id)">
+                {{ svc.title || svc.name }}
+              </option>
+            </select>
+          </div>
+
+          <div class="field" style="margin-bottom: 0">
+            <label for="shop-rating-filter">حداقل امتیاز مشتریان</label>
+            <select id="shop-rating-filter" v-model.number="minRating">
+              <option v-for="opt in MIN_RATING_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+
+          <div class="field" style="margin-bottom: 0">
+            <label for="shop-sort-filter">مرتب‌سازی نتایج</label>
+            <select id="shop-sort-filter" v-model="sortBy">
+              <option v-for="opt in SHOP_SORT_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </option>
+            </select>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Active Filter Indicator -->
-    <div v-if="selectedProvince || selectedCity" class="active-filter-bar">
-      <span>
-        نمایش آرایشگاه‌های
-        <strong v-if="selectedCity">شهر {{ selectedCity }}</strong>
-        <template v-if="selectedProvince && selectedCity"> (استان {{ selectedProvince }})</template>
-        <strong v-else-if="selectedProvince">استان {{ selectedProvince }}</strong>
-      </span>
-      <button class="btn-sm" @click="clearAllFilters">نمایش همه آرایشگاه‌ها</button>
+    <div v-if="hasActiveFilters" class="active-filter-bar">
+      <div class="row" style="gap: 8px; flex-wrap: wrap">
+        <span style="font-weight: 700">فیلترهای فعال:</span>
+        <span v-if="appliedSearch" class="badge owner">جستجو: «{{ appliedSearch }}»</span>
+        <span v-if="selectedCity" class="badge owner">شهر: {{ selectedCity }}</span>
+        <span v-if="selectedProvince" class="badge owner">استان: {{ selectedProvince }}</span>
+        <span v-if="selectedServiceTitle" class="badge owner">خدمت: {{ selectedServiceTitle }}</span>
+        <span v-if="Number(minRating) > 0" class="badge owner">امتیاز: {{ faNum(minRating) }}+ ستاره</span>
+        <span v-if="sortBy !== 'newest'" class="badge">مرتب‌سازی: {{ selectedSortLabel }}</span>
+      </div>
+      <button type="button" class="btn-sm" @click="clearAllFilters">پاک کردن همه فیلترها</button>
     </div>
+
+    <div v-if="favError" class="alert error" style="margin-bottom: 16px">{{ favError }}</div>
 
     <!-- Directory Results -->
     <div v-if="loading" class="loading-state">
@@ -439,14 +594,11 @@ watch(page, loadShops);
 
     <template v-else>
       <div v-if="shops.length === 0" class="empty-state">
-        <p v-if="selectedCity">
-          در شهر <strong>«{{ selectedCity }}»</strong> هنوز آرایشگاهی در سامانه ثبت نشده است.
-        </p>
-        <p v-else-if="selectedProvince">
-          در استان <strong>«{{ selectedProvince }}»</strong> هنوز آرایشگاهی ثبت نشده است.
+        <p v-if="hasActiveFilters">
+          آرایشگاهی مطابق با فیلترهای انتخاب‌شده پیدا نشد.
         </p>
         <p v-else>هنوز آرایشگاهی در سامانه ثبت نشده است.</p>
-        <button v-if="selectedProvince || selectedCity" class="btn-sm primary" @click="clearAllFilters">مشاهده همه آرایشگاه‌ها</button>
+        <button v-if="hasActiveFilters" type="button" class="btn-sm primary" @click="clearAllFilters">مشاهده همه آرایشگاه‌ها</button>
       </div>
 
       <template v-else>
@@ -456,29 +608,47 @@ watch(page, loadShops);
         </div>
 
         <div class="grid-2">
-          <RouterLink v-for="(shop, idx) in shops" :key="shop.id" :to="`/shops/${shop.id}`" class="shop-card">
+          <article v-for="(shop, idx) in shops" :key="shop.id" class="shop-card">
             <div>
               <div class="shop-card-top">
                 <span class="badge">{{ [shop.province, shop.city].filter(Boolean).join('، ') || 'بدون شهر' }}</span>
-                <span class="shop-index ltr">{{ faIndex(idx) }}</span>
+                <div class="row" style="gap: 8px; flex-wrap: nowrap">
+                  <button
+                    type="button"
+                    class="fav-btn"
+                    :class="{ active: shop.isFavorite }"
+                    :disabled="favBusyId === shop.id"
+                    :title="shop.isFavorite ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'"
+                    :aria-label="shop.isFavorite ? 'حذف از علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها'"
+                    :aria-pressed="Boolean(shop.isFavorite)"
+                    @click="toggleFavorite(shop)"
+                  >
+                    <svg width="18" height="18" viewBox="0 0 24 24" :fill="shop.isFavorite ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  </button>
+                  <span class="shop-index ltr">{{ faIndex(idx) }}</span>
+                </div>
               </div>
-              <h2 class="shop-name">{{ shop.name }}</h2>
+              <h2 class="shop-name">
+                <RouterLink :to="`/shops/${shop.id}`" class="shop-name-link">{{ shop.name }}</RouterLink>
+              </h2>
               <div style="margin-bottom: 10px">
                 <StarRating :average="shop.ratingAverage" :count="shop.ratingCount" compact />
               </div>
               <div class="shop-meta">
                 <div>{{ shop.address }}</div>
                 <div v-if="shop.phone" class="muted" style="margin-top: 4px">
-                  تلفن: <span class="ltr">{{ shop.phone }}</span>
+                  تلفن: <span class="ltr">{{ faDigits(shop.phone) }}</span>
                 </div>
               </div>
             </div>
 
-            <div class="shop-card-foot">
+            <RouterLink :to="`/shops/${shop.id}`" class="shop-card-foot shop-card-foot-link">
               <span>مشاهده آرایشگران و ثبت نوبت</span>
               <span aria-hidden="true">←</span>
-            </div>
-          </RouterLink>
+            </RouterLink>
+          </article>
         </div>
       </template>
     </template>

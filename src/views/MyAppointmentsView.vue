@@ -20,6 +20,7 @@ import {
   REFUND_DEST_LABELS,
 } from '../utils/format.js';
 import { tehranTimeHHMM, snapToFiveMinutes } from '../utils/jalali.js';
+import { isBarberOnLeaveError } from '../utils/phase6.js';
 import Msg from '../components/Msg.vue';
 import SlotPicker from '../components/SlotPicker.vue';
 import ReviewModal from '../components/ReviewModal.vue';
@@ -38,6 +39,11 @@ const insufficientWalletHoldId = ref(null);
 // Reschedule drawer state
 const editingId = ref(null);
 const editStart = ref('');
+const reschedulePickerRef = ref(null);
+
+function setReschedulePickerRef(el) {
+  if (el) reschedulePickerRef.value = el;
+}
 
 // 2-Hour Cancellation Preview Drawer state
 const cancellingId = ref(null);
@@ -214,15 +220,24 @@ async function saveEdit(a) {
   if (!editStart.value) return;
   const snapped = snapToFiveMinutes(editStart.value);
   if (!snapped) return;
-  const ok = await run(
-    () => api.patch(`/api/appointments/${a.id}`, { start: snapped.toISOString() }),
-    'زمان نوبت با موفقیت ویرایش شد',
-  );
-  if (ok) {
+  error.value = '';
+  notice.value = '';
+  busy.value = true;
+  try {
+    await api.patch(`/api/appointments/${a.id}`, { start: snapped.toISOString() });
     editingId.value = null;
-    const savedNotice = notice.value;
-    await run(load);
-    notice.value = savedNotice;
+    await load();
+    notice.value = 'زمان نوبت با موفقیت ویرایش شد';
+  } catch (err) {
+    error.value = err.message || 'خطا در تغییر زمان نوبت';
+    if (isBarberOnLeaveError(err)) {
+      editStart.value = '';
+      if (reschedulePickerRef.value && typeof reschedulePickerRef.value.refresh === 'function') {
+        reschedulePickerRef.value.refresh();
+      }
+    }
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -580,6 +595,7 @@ function onReviewSubmitted({ appointment }) {
         <!-- Inline Reschedule Drawer -->
         <form v-if="editingId === a.id && canRescheduleOrCancel(a)" class="inline-editor" @submit.prevent="saveEdit(a)">
           <SlotPicker
+            :ref="setReschedulePickerRef"
             v-model="editStart"
             :shop-id="a.shopId"
             :barber-id="a.barberId"

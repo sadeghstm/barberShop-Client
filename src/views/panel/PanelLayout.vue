@@ -31,6 +31,7 @@ const full = computed(() => isAdmin() || isOwner());
 
   <nav class="tabs" aria-label="بخش‌های پنل آرایشگاه">
     <RouterLink :to="`/shop/${shopId}/panel`" exact-active-class="router-link-active">صف روزانه و تاریخچه</RouterLink>
+    <RouterLink :to="`/shop/${shopId}/panel/leaves`">مرخصی‌ها</RouterLink>
     <template v-if="full">
       <RouterLink :to="`/shop/${shopId}/panel/barbers`">آرایشگران</RouterLink>
       <RouterLink :to="`/shop/${shopId}/panel/prices`">قیمت و مدت خدمات</RouterLink>

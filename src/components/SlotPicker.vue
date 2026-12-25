@@ -33,6 +33,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  leaveDates: {
+    type: Array,
+    default: () => [],
+  },
   workingHours: {
     type: Array,
     default: () => [],
@@ -74,6 +78,18 @@ const closedWeekdays = computed(() => {
     .filter(Boolean);
 });
 
+// Merge shop holidays and barber full-day leaves for JalaliDatePicker disabled dates
+const allDisabledDates = computed(() => {
+  const combined = [];
+  if (Array.isArray(props.holidays)) combined.push(...props.holidays);
+  if (Array.isArray(props.leaveDates)) combined.push(...props.leaveDates);
+  return combined;
+});
+
+const isBarberLeaveClosed = computed(() =>
+  String(closedReason.value || '').includes('مرخصی'),
+);
+
 function dayKeyFromIso(isoStr) {
   if (!isoStr) return '';
   const d = new Date(isoStr);
@@ -83,7 +99,7 @@ function dayKeyFromIso(isoStr) {
 
 // Generate fallback 5-minute slots on the client if the backend /slots endpoint is unavailable
 function buildClientFallbackSlots(dateKey) {
-  const holidayList = props.holidays || [];
+  const holidayList = allDisabledDates.value || [];
   const hitHoliday = holidayList.find((h) => {
     const dKey = typeof h === 'string' ? h.slice(0, 10) : String(h?.date || '').slice(0, 10);
     return dKey === dateKey;
@@ -303,6 +319,10 @@ onMounted(() => {
   }
   fetchSlots();
 });
+
+defineExpose({
+  refresh: fetchSlots,
+});
 </script>
 
 <template>
@@ -315,7 +335,7 @@ onMounted(() => {
           v-model="selectedDate"
           :min-date="minDate"
           :max-date="maxDate"
-          :disabled-dates="holidays"
+          :disabled-dates="allDisabledDates"
           :closed-weekdays="closedWeekdays"
           inline
         />
@@ -358,9 +378,11 @@ onMounted(() => {
           <span>{{ loadError }}</span>
         </div>
 
-        <!-- Closed / Holiday State -->
+        <!-- Closed / Holiday / Barber Leave State -->
         <div v-else-if="isClosed" class="slot-empty-box">
-          <div class="slot-closed-badge">تعطیل</div>
+          <div class="slot-closed-badge" :class="{ 'leave-badge': isBarberLeaveClosed }">
+            {{ isBarberLeaveClosed ? 'مرخصی آرایشگر' : 'تعطیل' }}
+          </div>
           <p style="font-weight: 700; color: var(--ink); margin-bottom: 6px">
             {{ closedReason || 'آرایشگاه در این روز تعطیل است.' }}
           </p>

@@ -16,11 +16,13 @@ import {
   WEEKDAYS,
   faDigits,
   tehranTodayKey,
+  addDaysToDayKey,
   formatJalaliFull,
   formatJalaliShort,
   tehranTimeHHMM,
   snapToFiveMinutes,
 } from '../utils/jalali.js';
+import { isBarberOnLeaveError, fullDayLeavesToDisabledDates } from '../utils/phase6.js';
 import Msg from '../components/Msg.vue';
 import SlotPicker from '../components/SlotPicker.vue';
 import StarRating from '../components/StarRating.vue';
@@ -40,6 +42,8 @@ const selected = ref(null);
 const lastSelected = ref(null);
 const selectedStartIso = ref('');
 const slotRefreshKey = ref(0);
+const slotPickerRef = ref(null);
+const favBusy = ref(false);
 const pendingAppt = ref(null);
 const bookDone = ref(null);
 const activeHoldConflict = ref(false);
@@ -186,15 +190,54 @@ watch(reviewsBarberId, () => {
 });
 watch(reviewsPage, loadReviews);
 
+function setSlotPickerRef(el) {
+  if (el) slotPickerRef.value = el;
+}
+
+async function fetchBarberLeaves(barberId) {
+  const from = tehranTodayKey();
+  const to = addDaysToDayKey(from, 60);
+  try {
+    const res = await api.get(`/api/shops/${shopId}/barbers/${barberId}/leaves?from=${from}&to=${to}`);
+    return Array.isArray(res?.items) ? res.items : [];
+  } catch {
+    return [];
+  }
+}
+
+async function toggleShopFavorite() {
+  if (!auth.user) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } });
+    return;
+  }
+  if (!shop.value || favBusy.value) return;
+  favBusy.value = true;
+  const prev = Boolean(shop.value.isFavorite);
+  shop.value.isFavorite = !prev;
+  try {
+    if (prev) {
+      await api.delete(`/api/favorites/${shopId}`);
+    } else {
+      await api.post(`/api/favorites/${shopId}`);
+    }
+  } catch (err) {
+    shop.value.isFavorite = prev;
+    bookError.value = err.message || 'خطا در به‌روزرسانی علاقه‌مندی‌ها';
+  } finally {
+    favBusy.value = false;
+  }
+}
+
 onMounted(async () => {
   try {
     shop.value = (await api.get(`/api/shops/${shopId}`)).shop;
     const list = (await api.get(`/api/shops/${shopId}/barbers`)).items;
     barbers.value = await Promise.all(
       list.map(async (b) => {
-        const [svcRes, queueRes] = await Promise.all([
+        const [svcRes, queueRes, leaves] = await Promise.all([
           api.get(`/api/shops/${shopId}/barbers/${b.id}/services`),
           api.get(`/api/shops/${shopId}/barbers/${b.id}/queue-status`).catch(() => null),
+          fetchBarberLeaves(b.id),
         ]);
         const priceVisible = svcRes.priceVisible;
         const items = (svcRes.items || []).map((s) => ({
@@ -211,6 +254,7 @@ onMounted(async () => {
           ...b,
           services: items,
           queueStatus: queueRes,
+          leaves,
         };
       }),
     );
@@ -291,7 +335,19 @@ async function book() {
     }
   } catch (err) {
     bookError.value = err.message || 'خطا در ثبت نوبت';
-    if (err.code === 'ACTIVE_HOLD_EXISTS' || err.status === 409) {
+    if (isBarberOnLeaveError(err)) {
+      selectedStartIso.value = '';
+      if (selected.value?.barber?.id) {
+        const updatedLeaves = await fetchBarberLeaves(selected.value.barber.id);
+        const target = barbers.value.find((b) => b.id === selected.value.barber.id);
+        if (target) target.leaves = updatedLeaves;
+      }
+      if (slotPickerRef.value && typeof slotPickerRef.value.refresh === 'function') {
+        slotPickerRef.value.refresh();
+      } else {
+        slotRefreshKey.value += 1;
+      }
+    } else if (err.code === 'ACTIVE_HOLD_EXISTS' || err.status === 409) {
       activeHoldConflict.value = true;
     }
   } finally {
@@ -437,6 +493,20 @@ async function deleteReview(rev) {
           </a>
         </div>
       </div>
+
+      <button
+        type="button"
+        class="btn fav-header-btn"
+        :class="{ active: shop.isFavorite }"
+        :disabled="favBusy"
+        :aria-pressed="Boolean(shop.isFavorite)"
+        @click="toggleShopFavorite"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" :fill="shop.isFavorite ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+        </svg>
+        <span>{{ shop.isFavorite ? 'در علاقه‌مندی‌ها' : 'افزودن به علاقه‌مندی‌ها' }}</span>
+      </button>
     </div>
 
     <!-- Guest Visitor Price Hiding Banner -->
@@ -707,6 +777,7 @@ async function deleteReview(rev) {
         </div>
 
         <SlotPicker
+          :ref="setSlotPickerRef"
           :key="slotRefreshKey"
           v-model="selectedStartIso"
           :shop-id="shopId"
@@ -714,8 +785,13 @@ async function deleteReview(rev) {
           :service-id="selected.service.serviceId"
           :duration-minutes="selected.service.durationMinutes"
           :holidays="shop.holidays || []"
+          :leave-dates="fullDayLeavesToDisabledDates(barber.leaves)"
           :working-hours="shop.workingHours || []"
         />
+
+        <div v-if="bookError" class="alert error" style="margin-top: 14px; margin-bottom: 0">
+          {{ bookError }}
+        </div>
 
         <div class="row" style="margin-top: 18px">
           <button class="accent" :disabled="busy || !selectedStartIso">ادامه و ثبت نوبت</button>

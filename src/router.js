@@ -8,9 +8,11 @@ import MyAppointmentsView from './views/MyAppointmentsView.vue';
 import ProfileView from './views/ProfileView.vue';
 import WalletView from './views/WalletView.vue';
 import NotificationsView from './views/NotificationsView.vue';
+import FavoritesView from './views/FavoritesView.vue';
 
 import PanelLayout from './views/panel/PanelLayout.vue';
 import PanelAppointments from './views/panel/PanelAppointments.vue';
+import PanelLeaves from './views/panel/PanelLeaves.vue';
 import PanelBarbers from './views/panel/PanelBarbers.vue';
 import PanelPrices from './views/panel/PanelPrices.vue';
 import PanelSettings from './views/panel/PanelSettings.vue';
@@ -18,6 +20,7 @@ import PanelReports from './views/panel/PanelReports.vue';
 import PanelReviews from './views/panel/PanelReviews.vue';
 
 import AdminLayout from './views/admin/AdminLayout.vue';
+import AdminOverview from './views/admin/AdminOverview.vue';
 import AdminShops from './views/admin/AdminShops.vue';
 import AdminServices from './views/admin/AdminServices.vue';
 import AdminUsers from './views/admin/AdminUsers.vue';
@@ -29,6 +32,7 @@ const routes = [
   { path: '/shops/:id', name: 'shop', component: ShopDetailView },
   { path: '/login', name: 'login', component: LoginView },
   { path: '/appointments', name: 'appointments', component: MyAppointmentsView, meta: { requiresAuth: true } },
+  { path: '/favorites', name: 'favorites', component: FavoritesView, meta: { requiresAuth: true } },
   { path: '/wallet', name: 'wallet', component: WalletView, meta: { requiresAuth: true } },
   { path: '/notifications', name: 'notifications', component: NotificationsView, meta: { requiresAuth: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { requiresAuth: true } },
@@ -38,6 +42,7 @@ const routes = [
     meta: { requiresAuth: true, shopAccess: true },
     children: [
       { path: '', component: PanelAppointments },
+      { path: 'leaves', component: PanelLeaves },
       { path: 'barbers', component: PanelBarbers, meta: { ownerOnly: true } },
       { path: 'prices', component: PanelPrices, meta: { ownerOnly: true } },
       { path: 'reviews', component: PanelReviews, meta: { ownerOnly: true } },
@@ -51,7 +56,8 @@ const routes = [
     component: AdminLayout,
     meta: { requiresAuth: true, adminOnly: true },
     children: [
-      { path: '', component: AdminShops },
+      { path: '', component: AdminOverview },
+      { path: 'shops', component: AdminShops },
       { path: 'services', component: AdminServices },
       { path: 'users', component: AdminUsers },
       { path: 'reports', component: AdminReports },
