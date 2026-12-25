@@ -38,11 +38,11 @@ onUnmounted(() => {
 watch(
   () => auth.user?.id,
   (userId) => {
+    resetNotifications();
     if (userId) {
       startNotificationPolling();
     } else {
       stopNotificationPolling();
-      resetNotifications();
     }
   },
 );

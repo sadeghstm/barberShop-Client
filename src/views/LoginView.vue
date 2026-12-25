@@ -31,7 +31,7 @@ async function submitCode() {
       <h1 style="font-size: 1.6rem; margin-bottom: 6px">ورود یا ثبت‌نام</h1>
       <p class="muted" style="margin: 0 0 22px">
         <template v-if="step === 'mobile'">شماره موبایل خود را وارد کنید تا کد تایید ارسال شود.</template>
-        <template v-else>کد ۵ رقمی ارسال‌شده به <strong class="ltr">{{ mobile }}</strong> را وارد کنید. (در حالت آزمایشی: <span class="ltr">۱۲۳۴۵</span>)</template>
+        <template v-else>کد ۵ رقمی ارسال‌شده به <strong class="ltr">{{ mobile }}</strong> را وارد کنید.</template>
       </p>
 
       <Msg :error="error" />
