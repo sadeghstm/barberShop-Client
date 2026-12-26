@@ -8,19 +8,26 @@ export const auth = reactive({
   justLoggedIn: false,
 });
 
+let authVersion = 0;
+
 export async function loadUser() {
+  const version = authVersion;
   try {
-    auth.user = (await api.get('/api/auth/me')).user;
+    const { user } = await api.get('/api/auth/me');
+    if (version === authVersion) auth.user = user;
   } catch {
-    auth.user = null;
+    if (version === authVersion) auth.user = null;
+  } finally {
+    if (version === authVersion) auth.ready = true;
   }
-  auth.ready = true;
 }
 
 export const sendOtp = (mobile) => api.post('/api/auth/send-otp', { mobile });
 
 export async function verifyOtp(mobile, code) {
+  const version = ++authVersion;
   const result = await api.post('/api/auth/verify', { mobile, code });
+  if (version !== authVersion) throw new Error('نشست کاربر تغییر کرده است');
   auth.user = result.user;
   auth.ready = true;
   auth.justLoggedIn = Boolean(result.user?.canSwitchRole);
@@ -28,6 +35,7 @@ export async function verifyOtp(mobile, code) {
 }
 
 export async function switchRole(role) {
+  const version = authVersion;
   let result;
   try {
     result = await api.patch('/api/auth/active-role', { role });
@@ -38,6 +46,7 @@ export async function switchRole(role) {
       throw err;
     }
   }
+  if (version !== authVersion) throw new Error('نشست کاربر تغییر کرده است');
   auth.user = result.user;
   auth.justLoggedIn = false;
   return result.user;
@@ -50,18 +59,27 @@ export function updateWalletBalance(balance) {
 }
 
 export async function refreshUser() {
+  if (!auth.user) return;
+  const version = authVersion;
+  const userId = auth.user.id;
   try {
     const res = await api.get('/api/auth/me');
-    if (res?.user) auth.user = res.user;
-  } catch {
-    // ignore transient refresh failure
+    if (version === authVersion && auth.user?.id === userId && res?.user?.id === userId) auth.user = res.user;
+  } catch (err) {
+    if (version === authVersion && err.status === 401) {
+      authVersion += 1;
+      auth.user = null;
+      auth.justLoggedIn = false;
+    }
   }
 }
 
 export async function logout() {
-  await api.post('/api/auth/logout').catch(() => {});
+  authVersion += 1;
   auth.user = null;
+  auth.ready = true;
   auth.justLoggedIn = false;
+  await api.post('/api/auth/logout').catch(() => {});
 }
 
 export const activeRole = () => auth.user?.activeRole ?? 'customer';

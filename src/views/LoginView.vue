@@ -51,7 +51,7 @@ async function submitCode() {
         </div>
         <div class="row" style="margin-top: 16px">
           <button class="primary" style="flex: 1" :disabled="busy">تایید و ورود</button>
-          <button type="button" class="ghost" @click="step = 'mobile'">تغییر شماره</button>
+          <button type="button" class="ghost" :disabled="busy" @click="step = 'mobile'; code = ''">تغییر شماره</button>
         </div>
       </form>
     </div>

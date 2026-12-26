@@ -6,6 +6,7 @@ export function useAction() {
   const busy = ref(false);
 
   async function run(fn, success = '') {
+    if (busy.value) return undefined;
     error.value = '';
     notice.value = '';
     busy.value = true;

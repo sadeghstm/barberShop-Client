@@ -11,12 +11,16 @@ export const notificationStore = reactive({
 });
 
 let pollTimer = null;
+let generation = 0;
+const sameSession = (id, version) => auth.user?.id === id && generation === version;
 
 export async function fetchNotifications({ page = 1, limit = 10, unreadOnly = false } = {}) {
   if (!auth.user) {
     resetNotifications();
     return null;
   }
+  const userId = auth.user.id;
+  const version = ++generation;
   notificationStore.loading = true;
   notificationStore.error = '';
   try {
@@ -26,15 +30,16 @@ export async function fetchNotifications({ page = 1, limit = 10, unreadOnly = fa
       unreadOnly: String(Boolean(unreadOnly)),
     });
     const data = await api.get(`/api/notifications?${qs}`);
+    if (!sameSession(userId, version)) return null;
     notificationStore.items = data.items || [];
     notificationStore.unreadCount = Number(data.unreadCount ?? 0);
     notificationStore.total = Number(data.total ?? notificationStore.items.length);
     return data;
   } catch (err) {
-    notificationStore.error = err.message;
+    if (sameSession(userId, version)) notificationStore.error = err.message;
     return null;
   } finally {
-    notificationStore.loading = false;
+    if (sameSession(userId, version)) notificationStore.loading = false;
   }
 }
 
@@ -43,8 +48,11 @@ export async function refreshUnreadCount() {
     resetNotifications();
     return;
   }
+  const userId = auth.user.id;
+  const version = generation;
   try {
     const data = await api.get('/api/notifications?page=1&limit=5&unreadOnly=false');
+    if (!sameSession(userId, version)) return;
     notificationStore.unreadCount = Number(data.unreadCount ?? 0);
     if (!notificationStore.items.length && Array.isArray(data.items)) {
       notificationStore.items = data.items;
@@ -56,7 +64,10 @@ export async function refreshUnreadCount() {
 }
 
 export async function markNotificationRead(id) {
+  const userId = auth.user?.id;
+  const version = generation;
   const res = await api.patch(`/api/notifications/${id}/read`);
+  if (!sameSession(userId, version)) return res?.notification;
   const target = notificationStore.items.find((n) => String(n.id) === String(id));
   if (target && !target.isRead) {
     target.isRead = true;
@@ -69,7 +80,10 @@ export async function markNotificationRead(id) {
 }
 
 export async function markAllNotificationsRead() {
+  const userId = auth.user?.id;
+  const version = generation;
   const res = await api.post('/api/notifications/read-all');
+  if (!sameSession(userId, version)) return res;
   const now = new Date().toISOString();
   notificationStore.items.forEach((n) => {
     if (!n.isRead) {
@@ -82,6 +96,8 @@ export async function markAllNotificationsRead() {
 }
 
 export function resetNotifications() {
+  generation += 1;
+  notificationStore.loading = false;
   notificationStore.items = [];
   notificationStore.unreadCount = 0;
   notificationStore.total = 0;
